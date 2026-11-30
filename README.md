@@ -1,10 +1,12 @@
 <div align="center">
 
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:1877f2,100:42b72a&height=120&section=header" width="100%" alt="">
+
 <img src="logo.png" alt="Elaka logo" width="140">
 
 # Elaka
 
-### Your neighbourhood, online.
+<a href="#-what-is-elaka"><img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=22&pause=1200&color=1877F2&center=true&vCenter=true&width=520&lines=Your+neighbourhood%2C+online.;Alerts+%C2%B7+Events+%C2%B7+Lost+pets+%C2%B7+Marketplace;Everything+within+your+radius." alt="Your neighbourhood, online."></a>
 
 A location-based social platform that connects people through the places they share.
 Posts, alerts, lost pets and marketplace listings are pinned to a location. You only see and create them within a chosen radius.
@@ -13,6 +15,17 @@ Posts, alerts, lost pets and marketplace listings are pinned to a location. You 
 ![MySQL](https://img.shields.io/badge/MySQL%20%2F%20MariaDB-PDO-4479A1?style=for-the-badge&logo=mysql&logoColor=white)
 ![Leaflet](https://img.shields.io/badge/Leaflet-OpenStreetMap-199900?style=for-the-badge&logo=leaflet&logoColor=white)
 ![No Framework](https://img.shields.io/badge/Framework-None-lightgrey?style=for-the-badge)
+
+![Tables](https://img.shields.io/badge/DB%20tables-15-1877f2?style=flat-square)
+![Categories](https://img.shields.io/badge/post%20categories-8-42b72a?style=flat-square)
+![Roles](https://img.shields.io/badge/user%20roles-4-e41e3f?style=flat-square)
+![Build](https://img.shields.io/badge/build%20step-none-65676b?style=flat-square)
+![Last commit](https://img.shields.io/github/last-commit/K-Mahabub/Elaka?style=flat-square&color=1877f2)
+![Repo size](https://img.shields.io/github/repo-size/K-Mahabub/Elaka?style=flat-square&color=42b72a)
+
+<br>
+
+<img src="https://skillicons.dev/icons?i=php,mysql,html,css,js&theme=light" alt="PHP, MySQL, HTML, CSS, JavaScript">
 
 [Features](#-features) · [Quick start](#-quick-start) · [Accounts](#-demo-accounts) · [Configuration](#%EF%B8%8F-configuration) · [Structure](#-project-structure)
 
@@ -29,6 +42,36 @@ Posts, alerts, lost pets and marketplace listings are pinned to a location. You 
 - 🛡️ **Locations are approximate.** Map pins are rounded to about 100 m and distances are approximate.
 
 It is built with plain **PHP 8 + MySQL (PDO)**, **Leaflet / OpenStreetMap** maps and the browser **Geolocation API**. There is no framework and no build step.
+
+### 🏗️ Architecture at a glance
+
+```mermaid
+flowchart LR
+    subgraph Browser["🌐 Browser"]
+        GEO["📍 Geolocation API"]
+        MAP["🗺️ Leaflet + OSM tiles"]
+        JS["⚙️ assets/js/app.js"]
+    end
+
+    subgraph Server["🐘 PHP 8 (no framework)"]
+        PAGES["Pages<br/>index · post · pets<br/>marketplace · people"]
+        ACT["Actions<br/>actions · pet_actions<br/>market_actions"]
+        INC["includes/<br/>bootstrap · auth · db<br/>helpers · posts"]
+        CRON["cron.php<br/>expiry cleanup"]
+    end
+
+    DB[("🗄️ MySQL / MariaDB<br/>15 tables")]
+    UP[["🖼️ uploads/"]]
+
+    GEO --> JS
+    JS -- "lat / lng" --> PAGES
+    MAP <--> PAGES
+    PAGES --> INC
+    ACT --> INC
+    INC -- PDO --> DB
+    ACT --> UP
+    CRON --> DB
+```
 
 ---
 
@@ -87,6 +130,61 @@ It is built with plain **PHP 8 + MySQL (PDO)**, **Leaflet / OpenStreetMap** maps
 | **Moderation** | Reports, auto-hide after 3 reports, bans, and user roles |
 | **Spam protection** | CSRF tokens, a honeypot field, rate limits, and duplicate and link checks |
 | **Roles** | `user` → `trusted` → `moderator` → `admin` |
+
+### 🔄 Status lifecycles
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**🐾 Pet reports**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Active
+    Active --> Sighted: sighting added
+    Sighted --> Active
+    Active --> Reunited
+    Sighted --> Reunited
+    Reunited --> Closed
+    Active --> Closed
+    Closed --> [*]
+```
+
+</td>
+<td width="50%" valign="top">
+
+**🛒 Marketplace listings**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Available
+    Available --> Reserved
+    Reserved --> Available
+    Reserved --> Sold
+    Available --> Sold
+    Sold --> [*]: cleared after 7 days
+```
+
+</td>
+</tr>
+</table>
+
+**🛡️ Moderation flow**
+
+```mermaid
+flowchart LR
+    P["📝 Post published"] --> R{"🚩 Reports ≥ 3?"}
+    R -- no --> V["👀 Visible in radius"]
+    R -- yes --> H["🙈 Auto-hidden"]
+    H --> M{"🛡️ Moderator review"}
+    M -- restore --> V
+    M -- remove --> X["🗑️ Removed"]
+    M -- ban author --> B["⛔ User suspended,<br/>all posts hidden"]
+    V -- expiry time reached --> E["⌛ Deleted by cleanup"]
+```
 
 ---
 
@@ -178,6 +276,22 @@ You can open a post if **any** of these is true:
 3. 🛡️ You are a moderator
 4. 🔔 You were notified about it through one of your watch areas
 
+```mermaid
+flowchart TD
+    A(["Open a post"]) --> B{"📍 Inside its radius?"}
+    B -- yes --> OK(["✅ Show post"])
+    B -- no --> C{"✍️ You wrote it?"}
+    C -- yes --> OK
+    C -- no --> D{"🛡️ Moderator?"}
+    D -- yes --> OK
+    D -- no --> E{"🔔 Watch-area notification?"}
+    E -- yes --> OK
+    E -- no --> NO(["🚫 Out of range"])
+
+    style OK fill:#42b72a,color:#fff,stroke:#36a420
+    style NO fill:#e41e3f,color:#fff,stroke:#b3172f
+```
+
 Pet reports and marketplace listings are normal posts with extra data attached. Comments, reports, moderation, notifications, expiry and radius rules all apply to them as well.
 
 ---
@@ -217,6 +331,41 @@ Elaka/
 
 `users` · `posts` · `comments` · `reactions` · `poll_options` · `poll_votes` · `reports` · `watch_areas` · `notifications` · `friendships` · `pet_reports` · `pet_photos` · `pet_sightings` · `market_listings` · `market_photos`
 
+<details>
+<summary><b>📊 Show entity-relationship diagram</b></summary>
+<br>
+
+```mermaid
+erDiagram
+    users ||--o{ posts : writes
+    users ||--o{ comments : writes
+    users ||--o{ reactions : gives
+    users ||--o{ poll_votes : casts
+    users ||--o{ reports : files
+    users ||--o{ watch_areas : owns
+    users ||--o{ notifications : receives
+    users ||--o{ friendships : "requests / receives"
+
+    posts ||--o{ comments : has
+    posts ||--o{ reactions : has
+    posts ||--o{ poll_options : offers
+    posts ||--o{ poll_votes : collects
+    posts ||--o{ reports : "reported in"
+    posts ||--o{ notifications : triggers
+    poll_options ||--o{ poll_votes : receives
+    comments ||--o{ reports : "reported in"
+
+    posts ||--o| pet_reports : "extends (pet)"
+    posts ||--o{ pet_photos : has
+    posts ||--o{ pet_sightings : has
+    comments ||--o| pet_sightings : "logged as"
+
+    posts ||--o| market_listings : "extends (listing)"
+    posts ||--o{ market_photos : has
+```
+
+</details>
+
 > After updating an existing install, run `php install.php` again to create any new tables.
 
 ---
@@ -226,5 +375,7 @@ Elaka/
 **Made with ❤️ for local communities**
 
 *Software Development 2 · University Project*
+
+<img src="https://capsule-render.vercel.app/api?type=waving&color=0:42b72a,100:1877f2&height=100&section=footer" width="100%" alt="">
 
 </div>
