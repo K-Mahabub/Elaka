@@ -29,6 +29,7 @@ It has no framework and no build step.
 | People & friends: browse profiles, send / accept / decline friend requests, unfriend | `people.php`, `user.php`, `friends.php`, `includes/friends.php` |
 | Lost Pet Tracking Board: lost/found pet reports with photos, map + list view, filters, sightings, statuses (Active / Sighted / Reunited / Closed), similar-pet matching, share links & QR posters, privacy options | `pets.php`, `pet.php`, `pet_create.php`, `pet_actions.php`, `includes/pets.php` |
 | Community Marketplace: list items with up to 6 photos, price, category, condition, negotiable flag; browse nearby listings in a grid or on a map with search, category tabs, type / condition / price / availability / photo filters and price sorting; call, WhatsApp, SMS and email buttons plus public Q&A comments; sellers mark items Available / Reserved / Sold, renew, edit or delete; "My listings" | `marketplace.php`, `market_item.php`, `market_sell.php`, `market_actions.php`, `includes/marketplace.php`, `includes/market_card.php` |
+| Utility Outage Tracker: report electricity / water / gas / internet outages (area, approximate map spot, start time, description, photos); nearby incidents in a list or on a map with estimated affected areas; confirm / dispute; updates ("still out", "it is back", "repair crew seen"); automatic grouping of nearby reports into one incident; statuses Reported → Confirmed → Repairing → Restored; restoration estimates; follow & notifications; verification and resolution by trusted locals / moderators; history & statistics | `outages.php`, `outage.php`, `outage_report.php`, `outage_actions.php`, `includes/outages.php`, `includes/outage_card.php`, Moderation → Outages |
 
 Pet reports are normal `lost_found` posts with an extra `pet_reports` row, so comments, reports, moderation,
 watch-area notifications and radius rules apply to them. Sightings are comments with a `pet_sightings` row.
@@ -39,6 +40,24 @@ comments, reports, moderation, watch-area notifications, expiry and radius rules
 before this feature still appear (with default values) and get their listing row when the seller edits them.
 Listings expire after 30 days (renewable) and sold items are cleared 7 days after being marked sold; see the
 `marketplace` block in `config.php`. Run `php install.php` once to create the `market_*` tables.
+
+Outage reports are normal `alert` posts with an extra `outage_reports` row (and `outage_photos`), so radius rules,
+flagging, auto-hide, moderation and watch-area notifications ("Local Alert") apply. A new report joins the nearest open
+incident of the same utility within `group_m` (or its affected area); otherwise it starts a new `outage_incidents` row.
+The incident's centre and affected radius are re-estimated from its reports, and maps only ever show the rounded centre
+and the area (moderators also see report points). Status rules:
+- **Confirmed**: reports + confirmations reach `confirm_count`, or a trusted local / moderator verifies it.
+- **Repairing**: set by a trusted local or moderator, or when they post "repair crew seen".
+- **Restored**: `restore_claims` neighbours say "it is back", a moderator resolves it, or there has been no activity
+  for `stale_hours`.
+
+Reporters, confirmers and people who post updates follow the incident automatically and are notified of status changes
+and restoration estimates (set by trusted locals / moderators). When a new incident starts, watch areas and people whose
+last location is inside the area are notified. Report posts stay up while the incident is open and expire
+`history_days` after restoration. The incident summary stays for **History** and **Statistics**. Updates are comments on
+the incident's first report, so the normal comment reporting and removal apply. See the `outages` block in `config.php`.
+Run `php install.php` once to create the `outage_*` tables. `schema.sql` is split on `;`, so never put a semicolon in
+an SQL comment there.
 
 ## Setup
 

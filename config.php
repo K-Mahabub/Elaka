@@ -64,6 +64,20 @@ return [
         'expiry_days' => 30,  // listings expire after this many days (sellers can renew)
         'sold_days'   => 7,   // sold listings are cleared this many days after being marked sold
     ],
+    // Utility Outage Tracker.
+    'outages' => [
+        'max_photos'     => 4,    // photos per report
+        'max_report_km'  => 10,   // the reported spot must be this close to you
+        'group_m'        => 1000, // reports of the same utility this close to an open incident join it
+        'base_area_m'    => 300,  // smallest estimated affected radius (also keeps single reports approximate)
+        'max_area_m'     => 5000, // largest estimated affected radius
+        'confirm_count'  => 3,    // reports + confirmations needed to mark an incident Confirmed
+        'dispute_count'  => 3,    // disputes (outnumbering confirmations) that flag an incident for moderators
+        'restore_claims' => 3,    // neighbours saying "it's back" needed to mark an incident Restored
+        'stale_hours'    => 72,   // open incidents with no activity for this long are closed automatically
+        'history_days'   => 30,   // report posts are kept this long after restoration (the incident summary stays)
+        'notify_nearby'  => 200,  // most people notified by last known location when a new incident starts
+    ],
     // Absolute base URL for share links / QR codes, e.g. 'https://elaka.example'. Empty = detect.
     'base_url' => '',
 ];

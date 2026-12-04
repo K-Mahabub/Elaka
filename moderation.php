@@ -3,7 +3,7 @@ require __DIR__ . '/includes/bootstrap.php';
 $me = require_role('moderator');
 $isAdmin = has_role('admin', $me);
 
-$tab = in_array($_GET['tab'] ?? '', ['reports', 'content', 'users'], true) ? $_GET['tab'] : 'reports';
+$tab = in_array($_GET['tab'] ?? '', ['reports', 'content', 'outages', 'users'], true) ? $_GET['tab'] : 'reports';
 
 if (is_post()) {
     verify_csrf();
@@ -74,6 +74,7 @@ if (is_post()) {
 $counts = [
     'reports' => (int)q("SELECT COUNT(*) FROM reports WHERE status = 'open'")->fetchColumn(),
     'content' => (int)q("SELECT COUNT(*) FROM posts WHERE status <> 'active'")->fetchColumn(),
+    'outages' => (int)q("SELECT COUNT(*) FROM outage_incidents WHERE is_removed = 0 AND status <> 'restored' AND is_verified = 0")->fetchColumn(),
 ];
 
 $pageTitle = 'Moderation';
@@ -87,6 +88,7 @@ require __DIR__ . '/includes/header.php';
 <nav class="tabs">
     <a href="?tab=reports" class="<?= $tab === 'reports' ? 'active' : '' ?>">Open reports <span class="badge"><?= $counts['reports'] ?></span></a>
     <a href="?tab=content" class="<?= $tab === 'content' ? 'active' : '' ?>">Hidden / removed <span class="badge"><?= $counts['content'] ?></span></a>
+    <a href="?tab=outages" class="<?= $tab === 'outages' ? 'active' : '' ?>">Outages <span class="badge"><?= $counts['outages'] ?></span></a>
     <a href="?tab=users" class="<?= $tab === 'users' ? 'active' : '' ?>">Users</a>
 </nav>
 
@@ -168,8 +170,51 @@ require __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
     </div>
 
+<?php elseif ($tab === 'outages'):
+    // Open outage incidents everywhere: disputed first, then unverified, then the rest.
+    $outages = q(
+        'SELECT i.*, ' . outage_count_columns() . "
+         FROM outage_incidents i
+         WHERE i.is_removed = 0 AND i.status <> 'restored'
+         ORDER BY i.is_verified ASC, i.started_at DESC LIMIT 100"
+    )->fetchAll();
+    usort($outages, fn($a, $b) => outage_is_disputed($b) <=> outage_is_disputed($a));
+    ?>
+    <div class="card list">
+        <?php if (!$outages): ?><p class="muted">No open outages.</p><?php endif; ?>
+        <?php foreach ($outages as $o): $ou = outage_utility($o['utility']); $ret = 'moderation.php?tab=outages'; ?>
+            <div class="mod-row">
+                <div class="mod-main">
+                    <?= outage_utility_badge($o['utility']) ?> <?= outage_status_badge($o['status']) ?>
+                    <?php if ($o['is_verified']): ?><span class="verified">✔ Verified</span><?php endif; ?>
+                    <?php if (outage_is_disputed($o)): ?><span class="badge">Disputed</span><?php endif; ?>
+                    <div><a href="<?= e(outage_url((int)$o['id'])) ?>"><?= e($ou['noun']) ?><?= $o['area_name'] ? ' · ' . e($o['area_name']) : '' ?></a></div>
+                    <p class="muted small">Started <?= e(time_ago($o['started_at'])) ?> · 📣 <?= (int)$o['report_count'] ?> (<?= (int)$o['active_reports'] ?> visible)
+                        · 👍 <?= (int)$o['confirm_count'] ?> · 👎 <?= (int)$o['dispute_count'] ?></p>
+                </div>
+                <div class="mod-actions">
+                    <?php if (!$o['is_verified']): ?>
+                        <form method="post" action="outage_actions.php"><?= csrf_field() ?>
+                            <input type="hidden" name="action" value="verify"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><input type="hidden" name="return" value="<?= e($ret) ?>">
+                            <button class="btn btn-sm btn-success" type="submit">Verify</button>
+                        </form>
+                    <?php endif; ?>
+                    <form method="post" action="outage_actions.php" data-confirm="Mark this outage as restored?"><?= csrf_field() ?>
+                        <input type="hidden" name="action" value="set_status"><input type="hidden" name="status" value="restored">
+                        <input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><input type="hidden" name="return" value="<?= e($ret) ?>">
+                        <button class="btn btn-sm" type="submit">Mark restored</button>
+                    </form>
+                    <form method="post" action="outage_actions.php" data-confirm="Remove this outage and hide its reports?"><?= csrf_field() ?>
+                        <input type="hidden" name="action" value="remove"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><input type="hidden" name="return" value="<?= e($ret) ?>">
+                        <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                    </form>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
 <?php else:
-    $search = trim((string)($_GET['q'] ?? ''));
+    $search =trim((string)($_GET['q'] ?? ''));
     $users = q(
         "SELECT u.*,
                 (SELECT COUNT(*) FROM posts p WHERE p.user_id = u.id) AS post_count,

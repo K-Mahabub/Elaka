@@ -11,3 +11,6 @@ require __DIR__ . '/includes/bootstrap.php';
 
 $n = cleanup_expired_posts();
 echo date('c') . " removed $n expired post(s)\n";
+
+$o = outage_housekeeping();
+echo date('c') . " closed or removed $o stale outage incident(s)\n";

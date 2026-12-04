@@ -44,7 +44,7 @@ require __DIR__ . '/includes/header.php';
     <?php foreach ($items as $n): ?>
         <?php $isFriend = in_array($n['type'], ['friend_request', 'friend_accept'], true); ?>
         <a class="notif<?= $n['is_read'] ? '' : ' unread' ?>" href="<?= $n['post_id'] ? 'post.php?id=' . (int)$n['post_id'] : ($n['type'] === 'friend_request' ? 'people.php?tab=requests' : ($isFriend ? 'people.php?tab=friends' : '#')) ?>">
-            <span class="notif-ic"><?= $isFriend ? '👥' : (str_starts_with((string)$n['type'], 'pet_') ? '🐾' : ($n['category'] && category($n['category']) ? category($n['category'])['icon'] : '🔔')) ?></span>
+            <span class="notif-ic"><?= $isFriend ? '👥' : (str_starts_with((string)$n['type'], 'pet_') ? '🐾' : (str_starts_with((string)$n['type'], 'outage_') ? '⚡' : ($n['category'] && category($n['category']) ? category($n['category'])['icon'] : '🔔'))) ?></span>
             <span class="notif-text">
                 <span><?= e($n['message']) ?></span>
                 <span class="notif-time"><?= e(time_ago($n['created_at'])) ?></span>
