@@ -20,7 +20,7 @@
 <?php endif; ?>
 <script src="assets/js/app.js?v=6"></script>
 <?php if (empty($bareLayout) && empty($inCall)): /* incoming-call popup for logged-in pages */ ?>
-    <script src="assets/js/ring.js?v=1"></script>
+    <script src="assets/js/ring.js?v=2"></script>
 <?php endif; ?>
 <?php foreach ($extraScripts ?? [] as $src): /* optional per-page scripts, e.g. the pet board */ ?>
     <script src="<?= e($src) ?>"<?= str_starts_with($src, 'https://') ? ' crossorigin=""' : '' ?>></script>

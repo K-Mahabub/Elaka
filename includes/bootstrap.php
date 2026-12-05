@@ -25,6 +25,7 @@ require APP_ROOT . '/includes/auth.php';
 require APP_ROOT . '/includes/posts.php';
 require APP_ROOT . '/includes/friends.php';
 require APP_ROOT . '/includes/messages.php';
+require APP_ROOT . '/includes/groups.php';
 require APP_ROOT . '/includes/calls.php';
 require APP_ROOT . '/includes/pets.php';
 require APP_ROOT . '/includes/marketplace.php';

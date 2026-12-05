@@ -1,4 +1,4 @@
-/* Elaka chat: sends messages without reloading and polls for new ones every few seconds. */
+/* Elaka chat (private and group): sends messages without reloading and polls for new ones every few seconds. */
 (function () {
     'use strict';
 
@@ -11,6 +11,13 @@
     const seenEl = document.getElementById('chat-seen');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const withId = box.dataset.with;
+    const groupId = box.dataset.group;
+    const target = groupId ? ['group', groupId] : ['with', withId];
+    let seenBy = null; // groups: { id: my last message id, names: [...] }
+    if (groupId && seenEl) {
+        const mine = box.querySelectorAll('.msg.mine');
+        seenBy = { id: mine.length ? +mine[mine.length - 1].dataset.id : 0, names: JSON.parse(seenEl.dataset.seenBy || '[]') };
+    }
     let lastId = +box.dataset.last || 0;
     let seenId = +box.dataset.seen || 0;
     let firstId = +box.dataset.first || 0;
@@ -38,9 +45,30 @@
             d.textContent = m.day;
             box.appendChild(d);
         }
+        if (m.system) {
+            const line = document.createElement('div');
+            line.className = 'msg msg-system';
+            line.dataset.id = m.id;
+            const span = document.createElement('span');
+            span.textContent = m.body;
+            line.appendChild(span);
+            box.appendChild(line);
+            lastId = m.id;
+            if (!firstId) firstId = m.id;
+            return;
+        }
+        // Group chats: name above the first of someone's messages in a row.
+        const prev = box.lastElementChild;
+        if (groupId && !m.mine && !(prev && prev.classList.contains('msg') && +prev.dataset.sender === m.sender_id)) {
+            const who = document.createElement('div');
+            who.className = 'msg-sender';
+            who.textContent = m.sender || 'Former member';
+            box.appendChild(who);
+        }
         const row = document.createElement('div');
         row.className = 'msg' + (m.mine ? ' mine' : '');
         row.dataset.id = m.id;
+        row.dataset.sender = m.sender_id ?? '';
         const body = document.createElement('div');
         body.className = 'msg-body';
         const bubble = document.createElement('div');
@@ -97,7 +125,7 @@
         closePicker();
         const fd = new FormData();
         fd.append('action', 'react');
-        fd.append('with', withId);
+        fd.append(target[0], target[1]);
         fd.append('after', lastId);
         fd.append('first', firstId);
         fd.append('msg_id', msgId);
@@ -153,9 +181,35 @@
 
     function updateSeen() {
         if (!seenEl) return;
-        const rows = box.querySelectorAll('.msg');
+        const rows = box.querySelectorAll('.msg:not(.msg-system)');
         const last = rows[rows.length - 1];
-        seenEl.hidden = !(last && last.classList.contains('mine') && +last.dataset.id <= seenId);
+        const mineLast = last && last.classList.contains('mine');
+        if (groupId) {
+            const names = seenBy && mineLast && +last.dataset.id <= seenBy.id ? seenBy.names : [];
+            seenEl.textContent = names.length ? 'Seen by ' + (names.length > 3 ? names.slice(0, 3).join(', ') + ' +' + (names.length - 3) : names.join(', ')) : '';
+            seenEl.hidden = !names.length;
+            return;
+        }
+        seenEl.hidden = !(mineLast && +last.dataset.id <= seenId);
+    }
+
+    // Groups: show / update / remove the "call in progress — Join" banner.
+    function updateCallBanner(call) {
+        let banner = document.querySelector('.call-banner');
+        if (!call) { if (banner) banner.remove(); return; }
+        if (!banner) {
+            banner = document.createElement('a');
+            banner.className = 'call-banner';
+            const text = document.createElement('span');
+            const join = document.createElement('span');
+            join.className = 'btn btn-sm btn-green';
+            join.textContent = 'Join';
+            banner.append(text, join);
+            box.parentNode.insertBefore(banner, box);
+        }
+        banner.href = 'call.php?id=' + call.id;
+        banner.querySelector('span').textContent = (call.kind === 'video' ? '🎥 Video' : '📞 Audio') + ' call in progress · '
+            + call.people + (call.people === 1 ? ' person' : ' people');
     }
 
     function updateBadge(unread) {
@@ -175,6 +229,8 @@
         const stick = nearBottom();
         (data.messages || []).forEach(append);
         if (typeof data.seen === 'number') seenId = data.seen;
+        if (data.seen_by) seenBy = data.seen_by;
+        if (groupId && 'call' in data) updateCallBanner(data.call);
         updateSeen();
         if (typeof data.unread === 'number') updateBadge(data.unread);
         if (data.reactions) renderReactions(data.reactions);
@@ -185,7 +241,8 @@
         if (busy || document.hidden) return;
         busy = true;
         try {
-            const res = await fetch('messages_api.php?with=' + withId + '&after=' + lastId + '&first=' + firstId, { credentials: 'same-origin' });
+            const res = await fetch('messages_api.php?' + target[0] + '=' + target[1] + '&after=' + lastId + '&first=' + firstId, { credentials: 'same-origin' });
+            if (res.status === 403) { location.href = 'messages.php'; return; } // removed from the group
             if (res.ok) handle(await res.json());
         } catch (e) { /* offline: try again next tick */ }
         busy = false;
@@ -197,7 +254,7 @@
             const body = input.value.trim();
             if (!body) return;
             const fd = new FormData();
-            fd.append('with', withId);
+            fd.append(target[0], target[1]);
             fd.append('after', lastId);
             fd.append('first', firstId);
             fd.append('body', body);

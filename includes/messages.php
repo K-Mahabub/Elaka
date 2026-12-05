@@ -17,11 +17,19 @@ const MESSAGE_REACTIONS = ['like' => '👍', 'love' => '❤️', 'haha' => '😆
  */
 function ensure_chat_tables(): void
 {
-    if (!empty($_SESSION['chat_tables_v2'])) {
+    if (!empty($_SESSION['chat_tables_v3'])) {
         return;
     }
+    // Early test builds had 1-to-1 call tables of a different shape (never deployed): replace them.
+    if (q("SHOW TABLES LIKE 'calls'")->fetchColumn()
+        && !q("SHOW COLUMNS FROM calls LIKE 'started_by'")->fetchColumn()) {
+        db()->exec('DROP TABLE IF EXISTS call_signals');
+        db()->exec('DROP TABLE IF EXISTS calls');
+    }
     $schema = null;
-    foreach (['messages', 'message_reactions', 'calls', 'call_signals'] as $table) {
+    $tables = ['messages', 'message_reactions', 'chat_groups', 'chat_group_members', 'group_messages',
+               'group_message_reactions', 'calls', 'call_members', 'call_signals']; // parents before children
+    foreach ($tables as $table) {
         if (q('SHOW TABLES LIKE ' . db()->quote($table))->fetchColumn()) {
             continue;
         }
@@ -30,14 +38,20 @@ function ensure_chat_tables(): void
             db()->exec($m[0]);
         }
     }
-    $_SESSION['chat_tables_v2'] = true;
+    $_SESSION['chat_tables_v3'] = true;
 }
 
-/** Number of unread messages for a user (for the top-bar badge). */
+/** Number of unread messages for a user, private and group (for the top-bar badge). */
 function unread_message_count(int $userId): int
 {
     ensure_chat_tables();
-    return (int)q('SELECT COUNT(*) FROM messages WHERE recipient_id = ? AND read_at IS NULL', [$userId])->fetchColumn();
+    $private = (int)q('SELECT COUNT(*) FROM messages WHERE recipient_id = ? AND read_at IS NULL', [$userId])->fetchColumn();
+    $group = (int)q(
+        'SELECT COUNT(*) FROM chat_group_members gm JOIN group_messages m ON m.group_id = gm.group_id
+         WHERE gm.user_id = ? AND m.id > gm.last_read_id AND (m.sender_id IS NULL OR m.sender_id <> ?)',
+        [$userId, $userId]
+    )->fetchColumn();
+    return $private + $group;
 }
 
 /**
@@ -132,11 +146,14 @@ function send_message(array $me, int $otherId, string $body): array
 function message_json(array $m, int $meId): array
 {
     return [
-        'id'   => (int)$m['id'],
-        'mine' => (int)$m['sender_id'] === $meId,
-        'body' => $m['body'],
-        'time' => date('g:i A', strtotime($m['created_at'])),
-        'day'  => date('j M Y', strtotime($m['created_at'])),
+        'id'     => (int)$m['id'],
+        'mine'   => $m['sender_id'] !== null && (int)$m['sender_id'] === $meId,
+        'system' => $m['sender_id'] === null, // group lines like "Rahim added Nusrat"
+        'sender' => $m['sender_name'] ?? null, // group chats only
+        'sender_id' => $m['sender_id'] === null ? null : (int)$m['sender_id'],
+        'body'   => $m['body'],
+        'time'   => date('g:i A', strtotime($m['created_at'])),
+        'day'    => date('j M Y', strtotime($m['created_at'])),
     ];
 }
 

@@ -36,7 +36,7 @@ $bareLayout = !empty($bareLayout) || !$me;
     <?php endif; ?>
     <link rel="icon" type="image/png" href="logo.png">
     <link rel="apple-touch-icon" href="logo.png">
-    <link rel="stylesheet" href="assets/css/style.css?v=11">
+    <link rel="stylesheet" href="assets/css/style.css?v=12">
 </head>
 <body class="<?= $bareLayout ? 'bare' : 'app' ?>">
 <?php $themeToggle = '<span class="icon-moon">' . icon('moon') . '</span><span class="icon-sun">' . icon('sun') . '</span>'; ?>

@@ -168,30 +168,88 @@ CREATE TABLE IF NOT EXISTS message_reactions (
     CONSTRAINT fk_mreact_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Voice / video calls between friends (WebRTC, signalling through call_signals).
-CREATE TABLE IF NOT EXISTS calls (
-    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    caller_id   INT UNSIGNED NOT NULL,
-    callee_id   INT UNSIGNED NOT NULL,
-    kind        ENUM('audio','video') NOT NULL DEFAULT 'audio',
-    status      ENUM('ringing','active','ended','declined','missed') NOT NULL DEFAULT 'ringing',
-    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    answered_at DATETIME NULL,
-    ended_at    DATETIME NULL,
-    INDEX idx_call_callee (callee_id, status),
-    INDEX idx_call_caller (caller_id, status),
-    CONSTRAINT fk_call_caller FOREIGN KEY (caller_id) REFERENCES users(id) ON DELETE CASCADE,
-    CONSTRAINT fk_call_callee FOREIGN KEY (callee_id) REFERENCES users(id) ON DELETE CASCADE
+-- Group chats: a name and members (chosen from the creator's friends).
+CREATE TABLE IF NOT EXISTS chat_groups (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    name       VARCHAR(80) NOT NULL,
+    created_by INT UNSIGNED NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_cgroup_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS chat_group_members (
+    group_id     INT UNSIGNED NOT NULL,
+    user_id      INT UNSIGNED NOT NULL,
+    role         ENUM('admin','member') NOT NULL DEFAULT 'member',
+    last_read_id INT UNSIGNED NOT NULL DEFAULT 0,
+    joined_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (group_id, user_id),
+    INDEX idx_cgm_user (user_id),
+    CONSTRAINT fk_cgm_group FOREIGN KEY (group_id) REFERENCES chat_groups(id) ON DELETE CASCADE,
+    CONSTRAINT fk_cgm_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Group chat messages. sender_id NULL = a system line ("Rahim added Nusrat", call logs).
+CREATE TABLE IF NOT EXISTS group_messages (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    group_id   INT UNSIGNED NOT NULL,
+    sender_id  INT UNSIGNED NULL,
+    body       TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_gmsg_group (group_id, id),
+    CONSTRAINT fk_gmsg_group FOREIGN KEY (group_id) REFERENCES chat_groups(id) ON DELETE CASCADE,
+    CONSTRAINT fk_gmsg_sender FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS group_message_reactions (
+    message_id INT UNSIGNED NOT NULL,
+    user_id    INT UNSIGNED NOT NULL,
+    emoji      ENUM('like','love','haha','wow','sad','angry') NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (message_id, user_id),
+    CONSTRAINT fk_greact_msg FOREIGN KEY (message_id) REFERENCES group_messages(id) ON DELETE CASCADE,
+    CONSTRAINT fk_greact_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Voice / video calls (WebRTC). A call is a room: 2 people, or more (group calls, people added mid-call).
+CREATE TABLE IF NOT EXISTS calls (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    group_id   INT UNSIGNED NULL,
+    kind       ENUM('audio','video') NOT NULL DEFAULT 'audio',
+    started_by INT UNSIGNED NOT NULL,
+    status     ENUM('active','ended') NOT NULL DEFAULT 'active',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    ended_at   DATETIME NULL,
+    INDEX idx_call_group (group_id, status),
+    CONSTRAINT fk_call_group FOREIGN KEY (group_id) REFERENCES chat_groups(id) ON DELETE CASCADE,
+    CONSTRAINT fk_call_starter FOREIGN KEY (started_by) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS call_members (
+    call_id      INT UNSIGNED NOT NULL,
+    user_id      INT UNSIGNED NOT NULL,
+    status       ENUM('ringing','joined','left','declined','missed') NOT NULL DEFAULT 'ringing',
+    invited_by   INT UNSIGNED NULL,
+    invited_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    joined_at    DATETIME NULL,
+    left_at      DATETIME NULL,
+    last_seen_at DATETIME NULL,
+    PRIMARY KEY (call_id, user_id),
+    INDEX idx_callm_user (user_id, status),
+    CONSTRAINT fk_callm_call FOREIGN KEY (call_id) REFERENCES calls(id) ON DELETE CASCADE,
+    CONSTRAINT fk_callm_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- WebRTC signalling between two people in a call (offer / answer / ICE candidates).
 CREATE TABLE IF NOT EXISTS call_signals (
     id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     call_id    INT UNSIGNED NOT NULL,
     from_id    INT UNSIGNED NOT NULL,
+    to_id      INT UNSIGNED NOT NULL,
     type       ENUM('offer','answer','ice') NOT NULL,
     payload    MEDIUMTEXT NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    INDEX idx_signal_call (call_id, id),
+    INDEX idx_signal_to (call_id, to_id, id),
     CONSTRAINT fk_signal_call FOREIGN KEY (call_id) REFERENCES calls(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

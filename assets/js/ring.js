@@ -61,14 +61,16 @@
             '<button type="button" class="call-btn call-accept" data-accept title="Accept">✓</button>' +
             '</div>';
         box.querySelector('strong').textContent = call.caller;
-        box.querySelector('span').textContent = 'is calling you · ' + (call.kind === 'video' ? 'video call' : 'audio call');
+        const what = call.kind === 'video' ? 'video call' : 'audio call';
+        box.querySelector('span').textContent = call.group
+            ? 'is calling ' + call.group + ' · ' + what + (call.joined > 1 ? ' · ' + call.joined + ' in call' : '')
+            : (call.joined > 1 ? 'is adding you to a ' + what + ' · ' + call.joined + ' in call' : 'is calling you · ' + what);
         box.querySelector('[data-accept]').addEventListener('click', async () => {
-            const res = await post('accept', call.id);
             stopRinging();
-            if (res.ok) location.href = 'call.php?id=' + call.id;
+            location.href = 'call.php?id=' + call.id; // the call page joins (answers) it
         });
         box.querySelector('[data-decline]').addEventListener('click', () => {
-            post('end', call.id);
+            post('decline', call.id);
             stopRinging();
         });
         document.body.appendChild(box);

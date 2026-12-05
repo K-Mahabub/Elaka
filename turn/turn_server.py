@@ -84,7 +84,7 @@ MAX_LIFETIME = 3600
 PERMISSION_LIFETIME = 300
 CHANNEL_LIFETIME = 600
 NONCE_LIFETIME = 3600
-MAX_ALLOCS_PER_USER = 10
+MAX_ALLOCS_PER_USER = 40  # group calls: one connection per other person, each may hold a UDP + TCP allocation
 MAX_ALLOCS_TOTAL = 500
 
 
