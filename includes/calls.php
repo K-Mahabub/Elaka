@@ -10,31 +10,29 @@ declare(strict_types=1);
 const CALL_RING_SECONDS = 45;  // unanswered after this long → missed
 
 /**
- * ICE servers for RTCPeerConnection: public STUN, plus any TURN relays from config.php
- * (a fixed list and/or a provider's credentials URL, fetched at most once an hour per session).
+ * ICE servers for RTCPeerConnection. With our own relay configured (config.php → 'turn'), the browser
+ * gets STUN + TURN on that machine only, with short-lived credentials signed by the shared secret
+ * (username = "expiry:userId", password = base64(HMAC-SHA1(secret, username))), which turn_server.py checks.
+ * Without it, a public STUN server is used, which is enough on a single network.
  */
-function call_ice_servers(): array
+function call_ice_servers(int $userId = 0): array
 {
-    $servers = [['urls' => 'stun:stun.l.google.com:19302']];
-    $fixed = config('ice_servers');
-    if (is_array($fixed) && $fixed) {
-        $servers = $fixed;
+    $t = config('turn') ?: [];
+    $host = trim((string)($t['host'] ?? ''));
+    $secret = (string)($t['secret'] ?? '');
+    if ($host === '' || $secret === '') {
+        return [['urls' => 'stun:stun.l.google.com:19302']];
     }
-    $url = (string)config('ice_servers_url', '');
-    if ($url !== '') {
-        $cache = $_SESSION['ice_cache'] ?? null;
-        if (!$cache || $cache['url'] !== $url || $cache['at'] < time() - 3600) {
-            $json = @file_get_contents($url, false, stream_context_create(['http' => ['timeout' => 4], 'https' => ['timeout' => 4]]));
-            $list = is_string($json) ? json_decode($json, true) : null;
-            $list = $list['iceServers'] ?? $list; // some providers wrap the list
-            $cache = ['url' => $url, 'at' => time(), 'list' => is_array($list) && array_is_list($list) ? $list : []];
-            if ($cache['list']) {
-                $_SESSION['ice_cache'] = $cache; // only cache successes, so a failed fetch is retried
-            }
-        }
-        $servers = array_merge($servers, $cache['list']);
-    }
-    return $servers;
+    $hostPort = (str_contains($host, ':') && !str_starts_with($host, '[') ? '[' . $host . ']' : $host) . ':' . (int)($t['port'] ?? 3478);
+    $username = (time() + (int)($t['ttl'] ?? 43200)) . ':' . $userId;
+    return [
+        ['urls' => 'stun:' . $hostPort],
+        [
+            'urls'       => ['turn:' . $hostPort . '?transport=udp', 'turn:' . $hostPort . '?transport=tcp'],
+            'username'   => $username,
+            'credential' => base64_encode(hash_hmac('sha1', $username, $secret, true)),
+        ],
+    ];
 }
 
 /** True when a TURN relay is configured (shown as a hint on the call screen when it isn't). */

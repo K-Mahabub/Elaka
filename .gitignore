@@ -6,3 +6,6 @@ LIVE_SERVER.md
 uploads/*
 !uploads/.gitkeep
 !uploads/.htaccess
+
+# Python bytecode
+__pycache__/

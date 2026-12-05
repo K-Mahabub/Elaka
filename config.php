@@ -78,16 +78,16 @@ return [
         'history_days'   => 30,   // report posts are kept this long after restoration (the incident summary stays)
         'notify_nearby'  => 200,  // most people notified by last known location when a new incident starts
     ],
-    // Voice / video calls (WebRTC).
-    // With only the free public STUN server, calls connect on the same network but often NOT between
-    // different networks (mobile data, university Wi-Fi). A TURN relay fixes that. Either:
-    //  a) paste a credentials URL from a TURN provider that returns a JSON list of ICE servers, e.g. Metered
-    //     (free tier at metered.ca → TURN Server → "Credentials API"):
-    //     'https://YOURAPP.metered.live/api/v1/turn/credentials?apiKey=YOUR_KEY'
-    //  b) or list servers yourself, e.g.
-    //     [['urls' => 'stun:stun.l.google.com:19302'], ['urls' => 'turn:turn.example.com:3478', 'username' => 'u', 'credential' => 'p']]
-    'ice_servers_url' => getenv('ELAKA_ICE_URL') ?: '',
-    'ice_servers'     => [],
+    // Voice / video calls: our own TURN relay (turn/turn_server.py), so calls also connect between
+    // different networks (mobile data, university Wi-Fi). Run the relay on a machine with a public IP
+    // using the SAME secret, and put that machine's public IP or hostname in 'host'.
+    // Empty host = no relay: calls then only connect when both people are on the same network.
+    'turn' => [
+        'host'   => getenv('ELAKA_TURN_HOST') ?: '',   // e.g. '203.0.113.10' or 'elaka.example.com'
+        'port'   => (int)(getenv('ELAKA_TURN_PORT') ?: 3478),
+        'secret' => getenv('ELAKA_TURN_SECRET') ?: '', // long random string, same as the relay's ELAKA_TURN_SECRET
+        'ttl'    => 12 * 3600,                         // how long issued call credentials stay valid (seconds)
+    ],
 
     // Google Maps JavaScript API key. Empty = use free OpenStreetMap maps (Leaflet) instead.
     'google_maps_key' => getenv('ELAKA_GOOGLE_MAPS_KEY') ?: '',

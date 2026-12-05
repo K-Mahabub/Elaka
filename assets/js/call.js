@@ -14,8 +14,8 @@
     const camBtn = document.getElementById('call-cam');
     const hangBtn = document.getElementById('call-hangup');
     const hintEl = document.getElementById('call-hint');
-    const NO_RELAY = 'Calls between different networks (mobile data, university Wi-Fi) need a TURN relay server. '
-        + 'Ask the site admin to add one in config.php (ice_servers_url).';
+    const NO_RELAY = 'Calls between different networks (mobile data, university Wi-Fi) need the Elaka relay server. '
+        + 'Ask the site admin to start turn/turn_server.py and set it up in config.php (turn).';
 
     let callId = cfg.id;
     let pc = null;

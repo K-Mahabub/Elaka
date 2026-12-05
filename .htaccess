@@ -5,4 +5,5 @@ Options -Indexes
 <IfModule mod_rewrite.c>
     RewriteEngine On
     RewriteRule ^includes/ - [F,L]
+    RewriteRule ^turn/ - [F,L]
 </IfModule>

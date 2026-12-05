@@ -38,14 +38,14 @@ $callConfig = [
     'with'  => $otherId,
     'kind'  => $kind,
     'name'  => $other['name'],
-    'ice'   => $ice = call_ice_servers(),
+    'ice'   => $ice = call_ice_servers($meId),
     'turn'  => call_has_turn($ice),
     'back'  => 'messages.php?with=' . $otherId,
 ];
 
 $pageTitle = ($kind === 'video' ? 'Video call' : 'Call') . ' · ' . $other['name'];
 $inCall = true; // footer: don't load the incoming-call ringer here
-$extraScripts = ['assets/js/call.js?v=2'];
+$extraScripts = ['assets/js/call.js?v=3'];
 require __DIR__ . '/includes/header.php';
 ?>
 <section class="call-screen<?= $kind === 'video' ? ' is-video' : '' ?>" id="call-screen" data-call="<?= e(json_encode($callConfig)) ?>">
