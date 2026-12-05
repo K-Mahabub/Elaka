@@ -53,6 +53,7 @@ require __DIR__ . '/includes/header.php';
             <a href="areas.php"><span class="side-ic ic-blue"><?= icon('radar') ?></span> <span>Watch areas</span></a>
             <a href="marketplace.php"><span class="side-ic ic-blue"><?= icon('shop') ?></span> <span>Marketplace</span></a>
             <a href="pets.php"><span class="side-ic ic-blue"><?= icon('paw') ?></span> <span>Lost pet board</span></a>
+            <a href="outages.php"><span class="side-ic ic-blue"><?= icon('bolt') ?></span> <span>Utility outages</span></a>
             <a href="location.php"><span class="side-ic ic-blue"><?= icon('pin') ?></span> <span>Location &amp; radius</span></a>
             <?php if (has_role('moderator')): ?>
                 <a href="moderation.php"><span class="side-ic ic-blue"><?= icon('shield') ?></span> <span>Moderation</span></a>

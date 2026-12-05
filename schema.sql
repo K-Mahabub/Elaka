@@ -213,3 +213,95 @@ CREATE TABLE IF NOT EXISTS market_photos (
     INDEX idx_market_photos_post (post_id),
     CONSTRAINT fk_market_photo_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Utility Outage Tracker. A report is a normal 'alert' post (radius rules, comments, reports, moderation and
+-- watch-area notifications all apply) plus one row in outage_reports. Reports of the same utility close to each
+-- other are grouped into one incident, which keeps its summary for history and statistics after the
+-- report posts themselves expire.
+CREATE TABLE IF NOT EXISTS outage_incidents (
+    id                   INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    utility              ENUM('electricity','water','gas','internet') NOT NULL,
+    status               ENUM('reported','confirmed','repairing','restored') NOT NULL DEFAULT 'reported',
+    lat                  DECIMAL(10,7) NOT NULL,  -- estimated centre of the affected area
+    lng                  DECIMAL(10,7) NOT NULL,
+    affected_radius_m    INT UNSIGNED NOT NULL DEFAULT 300,
+    visible_radius_m     INT UNSIGNED NOT NULL DEFAULT 1000,
+    area_name            VARCHAR(190) NULL,
+    primary_post_id      INT UNSIGNED NULL,
+    report_count         INT UNSIGNED NOT NULL DEFAULT 0,
+    started_at           DATETIME     NOT NULL,
+    last_report_at       DATETIME     NOT NULL,
+    estimated_restore_at DATETIME     NULL,
+    restored_at          DATETIME     NULL,
+    status_changed_at    DATETIME     NULL,
+    is_verified          TINYINT(1)   NOT NULL DEFAULT 0,
+    verified_by          INT UNSIGNED NULL,
+    verified_at          DATETIME     NULL,
+    resolved_by          INT UNSIGNED NULL,
+    is_removed           TINYINT(1)   NOT NULL DEFAULT 0,
+    created_at           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_outage_open (is_removed, status, utility),
+    INDEX idx_outage_geo (lat, lng),
+    INDEX idx_outage_started (started_at),
+    CONSTRAINT fk_outage_primary FOREIGN KEY (primary_post_id) REFERENCES posts(id) ON DELETE SET NULL,
+    CONSTRAINT fk_outage_verifier FOREIGN KEY (verified_by) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_outage_resolver FOREIGN KEY (resolved_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS outage_reports (
+    post_id     INT UNSIGNED PRIMARY KEY,
+    incident_id INT UNSIGNED NOT NULL,
+    started_at  DATETIME     NOT NULL,
+    INDEX idx_outage_reports_incident (incident_id),
+    CONSTRAINT fk_outage_report_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE,
+    CONSTRAINT fk_outage_report_incident FOREIGN KEY (incident_id) REFERENCES outage_incidents(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS outage_photos (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    post_id    INT UNSIGNED NOT NULL,
+    filename   VARCHAR(100) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_outage_photos_post (post_id),
+    CONSTRAINT fk_outage_photo_post FOREIGN KEY (post_id) REFERENCES posts(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- One confirm / dispute per user and incident (reporters count as confirmations already).
+CREATE TABLE IF NOT EXISTS outage_votes (
+    incident_id INT UNSIGNED NOT NULL,
+    user_id     INT UNSIGNED NOT NULL,
+    vote        ENUM('confirm','dispute') NOT NULL,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (incident_id, user_id),
+    CONSTRAINT fk_outage_vote_incident FOREIGN KEY (incident_id) REFERENCES outage_incidents(id) ON DELETE CASCADE,
+    CONSTRAINT fk_outage_vote_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- People following an incident (reporters, confirmers, people who posted updates, or who pressed Follow).
+CREATE TABLE IF NOT EXISTS outage_subscriptions (
+    incident_id INT UNSIGNED NOT NULL,
+    user_id     INT UNSIGNED NOT NULL,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (incident_id, user_id),
+    INDEX idx_outage_sub_user (user_id),
+    CONSTRAINT fk_outage_sub_incident FOREIGN KEY (incident_id) REFERENCES outage_incidents(id) ON DELETE CASCADE,
+    CONSTRAINT fk_outage_sub_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Incident timeline. User updates are comments on the incident's primary post (so the normal comment
+-- reporting / removal applies) plus a row here. Status, ETA and verification entries have no comment.
+CREATE TABLE IF NOT EXISTS outage_updates (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    incident_id INT UNSIGNED NOT NULL,
+    user_id     INT UNSIGNED NULL,
+    comment_id  INT UNSIGNED NULL,
+    kind        ENUM('reported','info','still_out','restored','crew','status','reopened','eta','verified') NOT NULL,
+    status_to   VARCHAR(20)  NULL,
+    eta         DATETIME     NULL,
+    note        VARCHAR(255) NULL,
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_outage_updates_incident (incident_id, created_at),
+    CONSTRAINT fk_outage_update_incident FOREIGN KEY (incident_id) REFERENCES outage_incidents(id) ON DELETE CASCADE,
+    CONSTRAINT fk_outage_update_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
+    CONSTRAINT fk_outage_update_comment FOREIGN KEY (comment_id) REFERENCES comments(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

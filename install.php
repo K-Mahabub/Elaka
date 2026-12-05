@@ -41,6 +41,7 @@ function run_install(bool $demo, float $lat, float $lng): array
 
     if ($demo) {
         $log[] = seed_demo($lat, $lng) . ' demo posts added around ' . $lat . ', ' . $lng . '.';
+        $log[] = seed_demo_outages($lat, $lng) . ' demo utility outages added (open and restored).';
     }
     return $log;
 }
@@ -116,6 +117,196 @@ function seed_demo(float $lat, float $lng): int
             q('INSERT INTO comments (post_id, user_id, body) VALUES (?, ?, ?)', [$pid, $karim, 'Agreed — I can help collect signatures.']);
         }
         q('INSERT IGNORE INTO reactions (post_id, user_id, type) VALUES (?, ?, ?)', [$pid, $nusrat === $uid ? $rahim : $nusrat, 'helpful']);
+        $n++;
+    }
+    return $n;
+}
+
+/**
+ * Demo outage incidents around the given point: a few open ones (each at a different status) and some restored ones
+ * for History / Statistics. Each report is an 'alert' post plus an outage_reports row, as in outage_report.php.
+ * Skips incidents that already exist (same report title) and sends no notifications.
+ */
+function seed_demo_outages(float $lat, float $lng): int
+{
+    $uid = fn(string $email) => (int)q('SELECT id FROM users WHERE email = ?', [$email])->fetchColumn();
+    $rahim = $uid('rahim@elaka.local');
+    $nusrat = $uid('nusrat@elaka.local');
+    $karim = $uid('karim@elaka.local');
+    $mod = $uid('mod@elaka.local');
+    $admin = $uid('admin@elaka.local');
+    if (!$rahim || !$nusrat || !$karim || !$mod) {
+        return 0; // demo users are created by seed_demo()
+    }
+    $ago = fn(int $min) => date('Y-m-d H:i:s', time() - $min * 60);
+    $day = 1440;
+
+    // status: final status. started / restored / eta: minutes ago (eta: minutes ahead).
+    // reports: [user, north m, east m, visible radius, minutes ago, description, anonymous]
+    // votes: [user, confirm|dispute]. timeline: [kind, user|null, minutes ago, note / update text, status_to]
+    $incidents = [
+        [
+            'utility' => 'electricity', 'status' => 'repairing', 'area' => 'Block C, Road 7', 'started' => 190,
+            'eta' => 120, 'verified_by' => $mod,
+            'reports' => [
+                [$nusrat, -300, 200, 2000, 185, 'No electricity in Block C. A transformer near the mosque sparked and tripped.', 0],
+                [$karim, -220, 320, 1000, 160, 'Shop has no power either, running on the generator.', 0],
+                [$rahim, -380, 120, 2000, 140, 'Whole of Road 7 is dark. DESCO hotline confirms a transformer fault.', 0],
+            ],
+            'votes' => [[$admin, 'confirm']],
+            'timeline' => [
+                ['status', null, 140, 'Confirmed by 4 neighbours.', 'confirmed'],
+                ['verified', $mod, 120, null, null],
+                ['crew', $rahim, 70, 'DESCO crew is replacing the transformer fuse right now.', null],
+                ['status', $rahim, 70, 'Repair crew reported on site.', 'repairing'],
+                ['eta', $rahim, 65, null, null],
+                ['still_out', $nusrat, 30, 'Still out at my place.', null],
+            ],
+        ],
+        [
+            'utility' => 'water', 'status' => 'reported', 'area' => 'Lake Road', 'started' => 45,
+            'reports' => [
+                [$rahim, 500, 450, 1000, 40, 'No water supply since morning, the tap is completely dry.', 0],
+            ],
+            'votes' => [[$karim, 'dispute']],
+            'timeline' => [
+                ['info', $karim, 20, 'Water is running fine on the north end of Lake Road. It may only be a few buildings.', null],
+            ],
+        ],
+        [
+            'utility' => 'internet', 'status' => 'confirmed', 'area' => 'Market lane', 'started' => 300,
+            'reports' => [
+                [$karim, -340, -260, 2000, 290, 'Broadband is down for the whole market lane. The provider says a fibre cable was cut.', 0],
+                [$nusrat, -300, -200, 1000, 250, 'Same here, no internet at all.', 1],
+            ],
+            'votes' => [[$rahim, 'confirm'], [$admin, 'confirm']],
+            'timeline' => [
+                ['status', null, 240, 'Confirmed by 3 neighbours.', 'confirmed'],
+                ['info', $rahim, 90, 'The provider says the fibre will be spliced this evening.', null],
+            ],
+        ],
+        // History (restored).
+        [
+            'utility' => 'electricity', 'status' => 'restored', 'area' => 'Bus stand area', 'started' => $day + 380,
+            'restored' => $day + 120, 'verified_by' => $rahim, 'resolved_by' => $mod,
+            'reports' => [
+                [$nusrat, 250, 50, 2000, $day + 375, 'Power cut around the bus stand and tea stalls.', 0],
+                [$karim, 300, 120, 1000, $day + 330, 'No power here either.', 0],
+            ],
+            'votes' => [[$rahim, 'confirm']],
+            'timeline' => [
+                ['status', null, $day + 320, 'Confirmed by 3 neighbours.', 'confirmed'],
+                ['verified', $rahim, $day + 300, null, null],
+                ['status', $mod, $day + 120, 'DESCO restored the feeder line.', 'restored'],
+            ],
+        ],
+        [
+            'utility' => 'gas', 'status' => 'restored', 'area' => 'Road 3', 'started' => 5 * $day + 600,
+            'restored' => 4 * $day + 400, 'verified_by' => $mod, 'resolved_by' => $mod,
+            'reports' => [
+                [$karim, 30, -30, 2000, 5 * $day + 590, 'No gas pressure in the kitchen since this morning.', 0],
+                [$rahim, 80, -90, 1000, 5 * $day + 560, 'Our line is out too. Titas says there is maintenance on the main line.', 0],
+            ],
+            'votes' => [[$nusrat, 'confirm']],
+            'timeline' => [
+                ['verified', $mod, 5 * $day + 500, null, null],
+                ['status', $mod, 5 * $day + 500, 'Verified by Moderator.', 'confirmed'],
+                ['status', $mod, 4 * $day + 400, 'Gas supply is back after the maintenance.', 'restored'],
+            ],
+        ],
+        [
+            'utility' => 'water', 'status' => 'restored', 'area' => 'Central playground', 'started' => 12 * $day + 200,
+            'restored' => 12 * $day - 90,
+            'reports' => [
+                [$nusrat, -100, -400, 1000, 12 * $day + 190, 'Very low water pressure, the tank is not filling.', 0],
+            ],
+            'votes' => [],
+            'timeline' => [
+                ['restored', $nusrat, 12 * $day - 80, 'Pressure is back to normal now.', null],
+                ['restored', $karim, 12 * $day - 85, 'Supply is back at my place.', null],
+                ['restored', $rahim, 12 * $day - 90, 'Supply is back at my place.', null],
+                ['status', null, 12 * $day - 90, '3 neighbours say supply is back.', 'restored'],
+            ],
+        ],
+    ];
+
+    $n = 0;
+    foreach ($incidents as $d) {
+        $u = outage_utility($d['utility']);
+        $title = outage_report_title($d['utility'], $d['area']);
+        if (q('SELECT 1 FROM posts WHERE title = ?', [$title])->fetchColumn()) {
+            continue;
+        }
+        $restored = isset($d['restored']) ? $ago($d['restored']) : null;
+        $expires = $restored ? date('Y-m-d H:i:s', strtotime($restored) + max(1, outage_cfg('history_days')) * 86400) : null;
+        [$clat, $clng] = offset($lat, $lng, $d['reports'][0][1], $d['reports'][0][2]);
+
+        q(
+            'INSERT INTO outage_incidents (utility, status, lat, lng, area_name, started_at, last_report_at, estimated_restore_at,
+                                           restored_at, status_changed_at, is_verified, verified_by, verified_at, resolved_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [
+                $d['utility'], $d['status'], $clat, $clng, $d['area'], $ago($d['started']), $ago($d['started']),
+                isset($d['eta']) ? date('Y-m-d H:i:s', time() + $d['eta'] * 60) : null, $restored,
+                $restored ?? $ago((int)($d['started'] / 2)), empty($d['verified_by']) ? 0 : 1, $d['verified_by'] ?? null,
+                empty($d['verified_by']) ? null : $ago($d['started'] - 30), $d['resolved_by'] ?? null, $ago($d['reports'][0][4]),
+            ]
+        );
+        $iid = (int)db()->lastInsertId();
+        $primary = null;
+        foreach ($d['reports'] as [$ruid, $north, $east, $radius, $min, $body, $anon]) {
+            [$plat, $plng] = offset($lat, $lng, $north, $east);
+            q(
+                'INSERT INTO posts (user_id, category, subtype, title, body, lat, lng, radius_m, is_anonymous, is_verified,
+                                    verified_by, verified_at, location_text, expires_at, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $ruid, 'alert', $u['subtype'], $title, $body, $plat, $plng, $radius, $anon,
+                    empty($d['verified_by']) || $d['verified_by'] === $ruid ? 0 : 1,
+                    empty($d['verified_by']) || $d['verified_by'] === $ruid ? null : $d['verified_by'],
+                    empty($d['verified_by']) || $d['verified_by'] === $ruid ? null : $ago($d['started'] - 30),
+                    $d['area'], $expires, $ago($min),
+                ]
+            );
+            $pid = (int)db()->lastInsertId();
+            $primary ??= $pid;
+            q('INSERT INTO outage_reports (post_id, incident_id, started_at) VALUES (?, ?, ?)', [$pid, $iid, $ago($d['started'])]);
+            q('INSERT IGNORE INTO outage_subscriptions (incident_id, user_id, created_at) VALUES (?, ?, ?)', [$iid, $ruid, $ago($min)]);
+            q(
+                "INSERT INTO outage_updates (incident_id, user_id, kind, note, created_at) VALUES (?, ?, 'reported', ?, ?)",
+                [$iid, $ruid, $d['area'], $ago($min)]
+            );
+        }
+        q('UPDATE outage_incidents SET primary_post_id = ? WHERE id = ?', [$primary, $iid]);
+
+        foreach ($d['votes'] as [$vuid, $vote]) {
+            q('INSERT IGNORE INTO outage_votes (incident_id, user_id, vote) VALUES (?, ?, ?)', [$iid, $vuid, $vote]);
+            if ($vote === 'confirm') {
+                q('INSERT IGNORE INTO outage_subscriptions (incident_id, user_id) VALUES (?, ?)', [$iid, $vuid]);
+            }
+        }
+
+        foreach ($d['timeline'] as [$kind, $tuid, $min, $text, $statusTo]) {
+            $commentId = null;
+            if (isset(outage_update_kinds()[$kind])) {
+                // Neighbour updates are comments on the primary report post.
+                q('INSERT INTO comments (post_id, user_id, body, created_at) VALUES (?, ?, ?, ?)', [$primary, $tuid, $text, $ago($min)]);
+                $commentId = (int)db()->lastInsertId();
+                q('INSERT IGNORE INTO outage_subscriptions (incident_id, user_id) VALUES (?, ?)', [$iid, $tuid]);
+                $text = null;
+            }
+            q(
+                'INSERT INTO outage_updates (incident_id, user_id, comment_id, kind, status_to, eta, note, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [
+                    $iid, $tuid, $commentId, $kind, $statusTo,
+                    $kind === 'eta' && isset($d['eta']) ? date('Y-m-d H:i:s', time() + $d['eta'] * 60) : null,
+                    $text, $ago($min),
+                ]
+            );
+        }
+
+        outage_recalculate($iid); // estimated centre, affected radius, visible radius, report count
         $n++;
     }
     return $n;

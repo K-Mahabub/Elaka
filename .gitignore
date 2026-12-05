@@ -1,0 +1,7 @@
+# Local-only credentials (see CREDENTIALS.md header)
+CREDENTIALS.md
+
+# User-uploaded files
+uploads/*
+!uploads/.gitkeep
+!uploads/.htaccess

@@ -16,7 +16,7 @@ Posts, alerts, lost pets and marketplace listings are pinned to a location. You 
 ![Leaflet](https://img.shields.io/badge/Leaflet-OpenStreetMap-199900?style=for-the-badge&logo=leaflet&logoColor=white)
 ![No Framework](https://img.shields.io/badge/Framework-None-lightgrey?style=for-the-badge)
 
-![Tables](https://img.shields.io/badge/DB%20tables-15-1877f2?style=flat-square)
+![Tables](https://img.shields.io/badge/DB%20tables-21-1877f2?style=flat-square)
 ![Categories](https://img.shields.io/badge/post%20categories-8-42b72a?style=flat-square)
 ![Roles](https://img.shields.io/badge/user%20roles-4-e41e3f?style=flat-square)
 ![Build](https://img.shields.io/badge/build%20step-none-65676b?style=flat-square)
@@ -60,7 +60,7 @@ flowchart LR
         CRON["cron.php<br/>expiry cleanup"]
     end
 
-    DB[("🗄️ MySQL / MariaDB<br/>15 tables")]
+    DB[("🗄️ MySQL / MariaDB<br/>21 tables")]
     UP[["🖼️ uploads/"]]
 
     GEO --> JS
@@ -121,6 +121,13 @@ flowchart LR
 </tr>
 </table>
 
+### ⚡ Utility Outage Tracker
+- Report **electricity, water, gas or internet** outages with an area, an approximate map spot, a start time and photos
+- Nearby reports of the same utility are **grouped into one incident** with an estimated affected area
+- Neighbours confirm or dispute, and post updates: *still out*, *it is back*, *repair crew seen*
+- Follow an incident to be notified about status changes and restoration estimates
+- Trusted locals and moderators verify and resolve incidents, with history and statistics pages
+
 ### 🔔 Notifications & Safety
 
 | | |
@@ -171,6 +178,21 @@ stateDiagram-v2
 </td>
 </tr>
 </table>
+
+**⚡ Outage incidents**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Reported
+    Reported --> Confirmed: 3 confirmations or verified
+    Reported --> Repairing
+    Confirmed --> Repairing: repair crew seen
+    Reported --> Restored
+    Confirmed --> Restored
+    Repairing --> Restored: back on, resolved or 72 h quiet
+    Restored --> [*]
+```
 
 **🛡️ Moderation flow**
 
@@ -264,6 +286,7 @@ All settings live in [`config.php`](config.php):
 | `auto_hide_reports` | `3` | Reports needed before a post is hidden automatically |
 | `pets.*` | | Photo limit, report distance and match settings |
 | `marketplace.*` | `30`-day expiry | Photo limit, pick-up distance, expiry and sold-item cleanup |
+| `outages.*` | `1 km` grouping | Grouping distance, confirm and restore thresholds, auto-close after `72 h` |
 
 ---
 
@@ -292,7 +315,7 @@ flowchart TD
     style NO fill:#e41e3f,color:#fff,stroke:#b3172f
 ```
 
-Pet reports and marketplace listings are normal posts with extra data attached. Comments, reports, moderation, notifications, expiry and radius rules all apply to them as well.
+Pet reports, marketplace listings and outage reports are normal posts with extra data attached. Comments, reports, moderation, notifications, expiry and radius rules all apply to them as well.
 
 ---
 
@@ -301,7 +324,7 @@ Pet reports and marketplace listings are normal posts with extra data attached. 
 ```
 Elaka/
 ├── config.php              # Settings & database credentials
-├── schema.sql              # Database schema (15 tables)
+├── schema.sql              # Database schema (21 tables)
 ├── install.php             # Installer (CLI or browser)
 ├── cron.php                # Expired-post cleanup job
 ├── seed_test_users.php     # Sample users & friendships
@@ -317,6 +340,7 @@ Elaka/
 │
 ├── pets.php · pet.php · pet_create.php · pet_actions.php                       # 🐾 Lost pets
 ├── marketplace.php · market_item.php · market_sell.php · market_actions.php   # 🛒 Marketplace
+├── outages.php · outage.php · outage_report.php · outage_actions.php          # ⚡ Outages
 ├── people.php · user.php · friends.php                                          # 👥 Friends
 ├── profile.php · login.php · register.php · logout.php                          # 🔐 Accounts
 │
@@ -329,7 +353,7 @@ Elaka/
 
 ## 🗄️ Database
 
-`users` · `posts` · `comments` · `reactions` · `poll_options` · `poll_votes` · `reports` · `watch_areas` · `notifications` · `friendships` · `pet_reports` · `pet_photos` · `pet_sightings` · `market_listings` · `market_photos`
+`users` · `posts` · `comments` · `reactions` · `poll_options` · `poll_votes` · `reports` · `watch_areas` · `notifications` · `friendships` · `pet_reports` · `pet_photos` · `pet_sightings` · `market_listings` · `market_photos` · `outage_incidents` · `outage_reports` · `outage_photos` · `outage_votes` · `outage_subscriptions` · `outage_updates`
 
 <details>
 <summary><b>📊 Show entity-relationship diagram</b></summary>
@@ -362,6 +386,15 @@ erDiagram
 
     posts ||--o| market_listings : "extends (listing)"
     posts ||--o{ market_photos : has
+
+    posts ||--o| outage_reports : "extends (outage)"
+    posts ||--o{ outage_photos : has
+    outage_incidents ||--o{ outage_reports : groups
+    outage_incidents ||--o{ outage_votes : "confirm / dispute"
+    outage_incidents ||--o{ outage_subscriptions : "followed by"
+    outage_incidents ||--o{ outage_updates : has
+    users ||--o{ outage_votes : casts
+    users ||--o{ outage_subscriptions : follows
 ```
 
 </details>

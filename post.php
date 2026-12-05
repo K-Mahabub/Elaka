@@ -11,6 +11,9 @@ if (!$post) {
 if ($post['category'] === 'lost_found' && is_pet_post((int)$post['id'])) {
     redirect(pet_url((int)$post['id'])); // pet reports have their own page
 }
+if ($post['category'] === 'alert' && ($outageId = outage_incident_id_for_post((int)$post['id']))) {
+    redirect(outage_url($outageId)); // outage reports are shown on their incident page
+}
 if ($post['category'] === 'marketplace') {
     redirect(market_url((int)$post['id'])); // marketplace listings have their own page
 }
