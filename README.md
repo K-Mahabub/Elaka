@@ -30,6 +30,7 @@ It has no framework and no build step.
 | Lost Pet Tracking Board: lost/found pet reports with photos, map + list view, filters, sightings, statuses (Active / Sighted / Reunited / Closed), similar-pet matching, share links & QR posters, privacy options | `pets.php`, `pet.php`, `pet_create.php`, `pet_actions.php`, `includes/pets.php` |
 | Community Marketplace: list items with up to 6 photos, price, category, condition, negotiable flag; browse nearby listings in a grid or on a map with search, category tabs, type / condition / price / availability / photo filters and price sorting; call, WhatsApp, SMS and email buttons plus public Q&A comments; sellers mark items Available / Reserved / Sold, renew, edit or delete; "My listings" | `marketplace.php`, `market_item.php`, `market_sell.php`, `market_actions.php`, `includes/marketplace.php`, `includes/market_card.php` |
 | Utility Outage Tracker: report electricity / water / gas / internet outages (area, approximate map spot, start time, description, photos); nearby incidents in a list or on a map with estimated affected areas; confirm / dispute; updates ("still out", "it is back", "repair crew seen"); automatic grouping of nearby reports into one incident; statuses Reported → Confirmed → Repairing → Restored; restoration estimates; follow & notifications; verification and resolution by trusted locals / moderators; history & statistics | `outages.php`, `outage.php`, `outage_report.php`, `outage_actions.php`, `includes/outages.php`, `includes/outage_card.php`, Moderation → Outages |
+| Local Service Directory: find electricians, plumbers, tutors, repair workers and other local providers near you (name, category, phone, address, hours, details) in a list or on a map, with category tabs, search and sorting; call / WhatsApp / SMS / email buttons; any member can submit a provider, admins approve or reject each listing (with an optional note) and the submitter is notified; edits go back to review; "My listings" shows review status | `services.php`, `service.php`, `service_submit.php`, `service_actions.php`, `includes/services.php`, `includes/service_card.php`, Moderation → Services (admins) |
 
 Pet reports are normal `lost_found` posts with an extra `pet_reports` row, so comments, reports, moderation,
 watch-area notifications and radius rules apply to them. Sightings are comments with a `pet_sightings` row.
@@ -58,6 +59,10 @@ last location is inside the area are notified. Report posts stay up while the in
 the incident's first report, so the normal comment reporting and removal apply. See the `outages` block in `config.php`.
 Run `php install.php` once to create the `outage_*` tables. `schema.sql` is split on `;`, so never put a semicolon in
 an SQL comment there.
+
+Service providers live in their own `service_providers` table (not posts), so they never appear in the feed. A listing is `pending`
+until an admin approves it, and only `approved` listings are shown in the directory. To let moderators review too,
+change `service_can_review()` in `includes/services.php` to `has_role('moderator', ...)`. See the `services` block in `config.php`.
 
 ## Setup
 

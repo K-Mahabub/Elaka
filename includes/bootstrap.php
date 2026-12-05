@@ -27,6 +27,7 @@ require APP_ROOT . '/includes/friends.php';
 require APP_ROOT . '/includes/pets.php';
 require APP_ROOT . '/includes/marketplace.php';
 require APP_ROOT . '/includes/outages.php';
+require APP_ROOT . '/includes/services.php';
 
 // Opportunistic housekeeping: remove expired posts on ~5% of requests (cron.php does it reliably).
 if (!defined('SKIP_MAINTENANCE') && mt_rand(1, 20) === 1) {

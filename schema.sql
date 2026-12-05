@@ -305,3 +305,31 @@ CREATE TABLE IF NOT EXISTS outage_updates (
     CONSTRAINT fk_outage_update_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL,
     CONSTRAINT fk_outage_update_comment FOREIGN KEY (comment_id) REFERENCES comments(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Local Service Directory. Electricians, plumbers, tutors, repair workers and other local providers.
+-- Any member can submit a listing, which stays 'pending' until an admin approves or rejects it.
+-- Only approved listings are shown in the directory. Editing a listing sends it back for review.
+CREATE TABLE IF NOT EXISTS service_providers (
+    id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id       INT UNSIGNED NOT NULL,
+    name          VARCHAR(120) NOT NULL,
+    category      VARCHAR(20)  NOT NULL DEFAULT 'other',
+    phone         VARCHAR(30)  NOT NULL,
+    whatsapp      TINYINT(1)   NOT NULL DEFAULT 0,
+    email         VARCHAR(190) NULL,
+    address       VARCHAR(255) NOT NULL,
+    details       TEXT         NULL,
+    hours         VARCHAR(120) NULL,
+    lat           DECIMAL(10,7) NOT NULL,
+    lng           DECIMAL(10,7) NOT NULL,
+    status        ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    review_note   VARCHAR(255) NULL,
+    reviewed_by   INT UNSIGNED NULL,
+    reviewed_at   DATETIME NULL,
+    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_service_status_geo (status, lat, lng),
+    INDEX idx_service_user (user_id),
+    CONSTRAINT fk_service_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_service_reviewer FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

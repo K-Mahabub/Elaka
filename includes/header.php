@@ -35,7 +35,7 @@ $bareLayout = !empty($bareLayout) || !$me;
     <?php endif; ?>
     <link rel="icon" type="image/png" href="logo.png">
     <link rel="apple-touch-icon" href="logo.png">
-    <link rel="stylesheet" href="assets/css/style.css?v=8">
+    <link rel="stylesheet" href="assets/css/style.css?v=9">
 </head>
 <body class="<?= $bareLayout ? 'bare' : 'app' ?>">
 <?php $themeToggle = '<span class="icon-moon">' . icon('moon') . '</span><span class="icon-sun">' . icon('sun') . '</span>'; ?>
@@ -59,6 +59,7 @@ $bareLayout = !empty($bareLayout) || !$me;
         <a class="tab-icon<?= $nav('marketplace.php', 'market_item.php', 'market_sell.php') ?>" href="marketplace.php" title="Marketplace"><?= icon('shop') ?></a>
         <a class="tab-icon<?= $nav('pets.php', 'pet.php', 'pet_create.php') ?>" href="pets.php" title="Lost pet board"><?= icon('paw') ?></a>
         <a class="tab-icon<?= $nav('outages.php', 'outage.php', 'outage_report.php') ?>" href="outages.php" title="Utility outages"><?= icon('bolt') ?></a>
+        <a class="tab-icon<?= $nav('services.php', 'service.php', 'service_submit.php') ?>" href="services.php" title="Local services"><?= icon('tools') ?></a>
         <a class="tab-icon<?= $nav('location.php') ?>" href="location.php" title="My location"><?= icon('pin') ?></a>
         <a class="tab-icon<?= $nav('areas.php') ?>" href="areas.php" title="Watch areas"><?= icon('radar') ?></a>
         <?php if (has_role('moderator')): ?>
@@ -93,6 +94,7 @@ $bareLayout = !empty($bareLayout) || !$me;
                 <a class="menu-item" href="marketplace.php?mine=1"><span class="menu-ic"><?= icon('shop') ?></span> My listings</a>
                 <a class="menu-item" href="pets.php"><span class="menu-ic"><?= icon('paw') ?></span> Lost pet board</a>
                 <a class="menu-item" href="outages.php"><span class="menu-ic"><?= icon('bolt') ?></span> Utility outages</a>
+                <a class="menu-item" href="services.php"><span class="menu-ic"><?= icon('tools') ?></span> Local services</a>
                 <a class="menu-item" href="location.php"><span class="menu-ic"><?= icon('pin') ?></span> Location &amp; radius</a>
                 <a class="menu-item" href="areas.php"><span class="menu-ic"><?= icon('radar') ?></span> Watch areas</a>
                 <?php if (has_role('moderator')): ?>

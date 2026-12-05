@@ -78,6 +78,12 @@ return [
         'history_days'   => 30,   // report posts are kept this long after restoration (the incident summary stays)
         'notify_nearby'  => 200,  // most people notified by last known location when a new incident starts
     ],
+    // Local Service Directory.
+    'services' => [
+        'max_km'      => 10, // the provider's map pin must be this close to the submitter
+        'max_pending' => 5,  // listings one member may have waiting for review at once
+        'per_10_min'  => 3,  // new submissions per member per 10 minutes
+    ],
     // Absolute base URL for share links / QR codes, e.g. 'https://elaka.example'. Empty = detect.
     'base_url' => '',
 ];

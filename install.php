@@ -42,6 +42,7 @@ function run_install(bool $demo, float $lat, float $lng): array
     if ($demo) {
         $log[] = seed_demo($lat, $lng) . ' demo posts added around ' . $lat . ', ' . $lng . '.';
         $log[] = seed_demo_outages($lat, $lng) . ' demo utility outages added (open and restored).';
+        $log[] = seed_demo_services($lat, $lng) . ' demo service providers added (approved and pending).';
     }
     return $log;
 }
@@ -307,6 +308,44 @@ function seed_demo_outages(float $lat, float $lng): int
         }
 
         outage_recalculate($iid); // estimated centre, affected radius, visible radius, report count
+        $n++;
+    }
+    return $n;
+}
+
+/** Demo Local Service Directory listings: mostly approved, one pending so the admin review queue has an entry. */
+function seed_demo_services(float $lat, float $lng): int
+{
+    $uid = fn(string $email) => (int)q('SELECT id FROM users WHERE email = ?', [$email])->fetchColumn();
+    $rahim = $uid('rahim@elaka.local');
+    $nusrat = $uid('nusrat@elaka.local');
+    $karim = $uid('karim@elaka.local');
+    $admin = $uid('admin@elaka.local');
+    if (!$rahim || !$nusrat || !$karim) {
+        return 0; // demo users are created by seed_demo()
+    }
+    // [user, name, category, phone, whatsapp, address, hours, details, north m, east m, status]
+    $rows = [
+        [$rahim, 'Rafiq Electric Works', 'electrician', '01711-223344', 1, 'Shop 3, Market Lane', 'Daily 9am – 9pm, emergencies 24/7', 'House wiring, fan and light fitting, circuit breaker and meter board repair. IPS and generator connection. Home visits within 3 km.', 120, -80, 'approved'],
+        [$karim, 'Babul Plumbing Service', 'plumber', '01822-334455', 0, 'Road 4, near the mosque', 'Sat–Thu 8am – 7pm', 'Leaking taps, pipe and tank cleaning, motor pump installation, bathroom fittings.', -200, 150, 'approved'],
+        [$nusrat, 'Nusrat Apa — Maths & Science Tutor', 'tutor', '01933-445566', 1, 'Block C, Road 7 (home tuition available)', 'Evenings 4pm – 9pm', 'Class 6–10 Maths, Physics and Chemistry (Bangla and English version). 8 years of experience. Small batches of up to 5 students.', 300, 250, 'approved'],
+        [$rahim, 'Quick Fix Mobile & Laptop Repair', 'mobile', '01644-556677', 1, 'Market lane, shop 7', 'Sat–Thu 10am – 9pm', 'Screen and battery replacement, software, data recovery. Same-day service for most phones.', -350, -250, 'approved'],
+        [$karim, 'Cool Air AC Servicing', 'appliance', '01555-667788', 0, 'Lake Road, beside the pharmacy', 'Daily 9am – 8pm', 'AC servicing, gas refill, fridge and washing machine repair.', 450, -300, 'approved'],
+        [$nusrat, 'Hasan Carpentry', 'carpenter', '01766-778899', 0, 'Behind the school field', 'Sat–Thu 9am – 6pm', 'Furniture repair, door and window frames, custom shelves.', -100, 400, 'pending'],
+    ];
+    $n = 0;
+    foreach ($rows as [$user, $name, $cat, $phone, $wa, $address, $hours, $details, $north, $east, $status]) {
+        if (q('SELECT 1 FROM service_providers WHERE name = ?', [$name])->fetchColumn()) {
+            continue;
+        }
+        [$slat, $slng] = offset($lat, $lng, $north, $east);
+        $approved = $status === 'approved';
+        q(
+            'INSERT INTO service_providers (user_id, name, category, phone, whatsapp, address, hours, details, lat, lng, status, reviewed_by, reviewed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$user, $name, $cat, $phone, $wa, $address, $hours, $details, $slat, $slng, $status,
+             $approved && $admin ? $admin : null, $approved ? date('Y-m-d H:i:s') : null]
+        );
         $n++;
     }
     return $n;

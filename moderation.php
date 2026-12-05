@@ -3,7 +3,12 @@ require __DIR__ . '/includes/bootstrap.php';
 $me = require_role('moderator');
 $isAdmin = has_role('admin', $me);
 
-$tab = in_array($_GET['tab'] ?? '', ['reports', 'content', 'outages', 'users'], true) ? $_GET['tab'] : 'reports';
+$canReviewServices = service_can_review($me);
+$tabs = ['reports', 'content', 'outages', 'users'];
+if ($canReviewServices) {
+    $tabs[] = 'services';
+}
+$tab = in_array($_GET['tab'] ?? '', $tabs, true) ? $_GET['tab'] : 'reports';
 
 if (is_post()) {
     verify_csrf();
@@ -75,6 +80,7 @@ $counts = [
     'reports' => (int)q("SELECT COUNT(*) FROM reports WHERE status = 'open'")->fetchColumn(),
     'content' => (int)q("SELECT COUNT(*) FROM posts WHERE status <> 'active'")->fetchColumn(),
     'outages' => (int)q("SELECT COUNT(*) FROM outage_incidents WHERE is_removed = 0 AND status <> 'restored' AND is_verified = 0")->fetchColumn(),
+    'services' => $canReviewServices ? service_pending_count() : 0,
 ];
 
 $pageTitle = 'Moderation';
@@ -89,6 +95,9 @@ require __DIR__ . '/includes/header.php';
     <a href="?tab=reports" class="<?= $tab === 'reports' ? 'active' : '' ?>">Open reports <span class="badge"><?= $counts['reports'] ?></span></a>
     <a href="?tab=content" class="<?= $tab === 'content' ? 'active' : '' ?>">Hidden / removed <span class="badge"><?= $counts['content'] ?></span></a>
     <a href="?tab=outages" class="<?= $tab === 'outages' ? 'active' : '' ?>">Outages <span class="badge"><?= $counts['outages'] ?></span></a>
+    <?php if ($canReviewServices): ?>
+        <a href="?tab=services" class="<?= $tab === 'services' ? 'active' : '' ?>">Services <span class="badge"><?= $counts['services'] ?></span></a>
+    <?php endif; ?>
     <a href="?tab=users" class="<?= $tab === 'users' ? 'active' : '' ?>">Users</a>
 </nav>
 
@@ -207,6 +216,58 @@ require __DIR__ . '/includes/header.php';
                     <form method="post" action="outage_actions.php" data-confirm="Remove this outage and hide its reports?"><?= csrf_field() ?>
                         <input type="hidden" name="action" value="remove"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>"><input type="hidden" name="return" value="<?= e($ret) ?>">
                         <button class="btn btn-sm btn-danger" type="submit">Remove</button>
+                    </form>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
+<?php elseif ($tab === 'services'):
+    // Local Service Directory review queue (admins only). Filter by review status, pending first.
+    $svStatus = isset(service_statuses()[$_GET['status'] ?? '']) ? $_GET['status'] : 'pending';
+    $services = q(
+        'SELECT s.*, u.name AS submitter_name, r.name AS reviewer_name
+         FROM service_providers s
+         JOIN users u ON u.id = s.user_id
+         LEFT JOIN users r ON r.id = s.reviewed_by
+         WHERE s.status = ?
+         ORDER BY ' . ($svStatus === 'pending' ? 's.updated_at ASC' : 's.reviewed_at DESC') . ' LIMIT 100',
+        [$svStatus]
+    )->fetchAll();
+    ?>
+    <nav class="tabs">
+        <?php foreach (service_statuses() as $sk => $st): ?>
+            <a href="?tab=services&amp;status=<?= e($sk) ?>" class="<?= $svStatus === $sk ? 'active' : '' ?>"><?= e($st['label']) ?></a>
+        <?php endforeach; ?>
+    </nav>
+    <div class="card list">
+        <?php if (!$services): ?><p class="muted"><?= $svStatus === 'pending' ? '🎉 No service listings waiting for review.' : 'Nothing here.' ?></p><?php endif; ?>
+        <?php foreach ($services as $s): $ret = 'moderation.php?tab=services&status=' . $svStatus; ?>
+            <div class="mod-row">
+                <div class="mod-main">
+                    <?= service_category_badge($s['category']) ?> <?= service_status_badge($s['status']) ?>
+                    <div><a href="<?= e(service_url((int)$s['id'])) ?>"><strong><?= e($s['name']) ?></strong></a></div>
+                    <p class="small">📞 <?= e($s['phone']) ?><?= $s['whatsapp'] ? ' (WhatsApp)' : '' ?><?= $s['email'] ? ' · 📧 ' . e($s['email']) : '' ?>
+                        <br>📍 <?= e($s['address']) ?><?= $s['hours'] ? '<br>🕒 ' . e($s['hours']) : '' ?></p>
+                    <?php if ($s['details']): ?><blockquote><?= e(excerpt($s['details'], 300)) ?></blockquote><?php endif; ?>
+                    <p class="muted small">Submitted by <a href="user.php?id=<?= (int)$s['user_id'] ?>"><?= e($s['submitter_name']) ?></a> · <?= e(time_ago($s['updated_at'])) ?>
+                        <?php if ($s['reviewer_name']): ?> · reviewed by <?= e($s['reviewer_name']) ?><?php endif; ?>
+                        <?php if ($s['review_note']): ?> · note: “<?= e($s['review_note']) ?>”<?php endif; ?></p>
+                </div>
+                <div class="mod-actions">
+                    <form method="post" action="service_actions.php" class="sv-review-form"><?= csrf_field() ?>
+                        <input type="hidden" name="id" value="<?= (int)$s['id'] ?>"><input type="hidden" name="return" value="<?= e($ret) ?>">
+                        <input type="text" name="note" maxlength="255" placeholder="Note (optional)" aria-label="Review note">
+                        <?php if ($s['status'] !== 'approved'): ?>
+                            <button class="btn btn-sm btn-success" type="submit" name="action" value="approve">Approve</button>
+                        <?php endif; ?>
+                        <?php if ($s['status'] !== 'rejected'): ?>
+                            <button class="btn btn-sm btn-danger" type="submit" name="action" value="reject"><?= $s['status'] === 'approved' ? 'Unpublish' : 'Reject' ?></button>
+                        <?php endif; ?>
+                    </form>
+                    <form method="post" action="service_actions.php" data-confirm="Delete this service listing permanently?"><?= csrf_field() ?>
+                        <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="<?= (int)$s['id'] ?>">
+                        <button class="btn btn-sm" type="submit">Delete</button>
                     </form>
                 </div>
             </div>
