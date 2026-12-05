@@ -1,5 +1,6 @@
 # Local-only credentials (see CREDENTIALS.md header)
 CREDENTIALS.md
+LIVE_SERVER.md
 
 # User-uploaded files
 uploads/*

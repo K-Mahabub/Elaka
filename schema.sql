@@ -143,6 +143,58 @@ CREATE TABLE IF NOT EXISTS friendships (
     CONSTRAINT fk_friend_addressee FOREIGN KEY (addressee_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Private chat messages between friends.
+CREATE TABLE IF NOT EXISTS messages (
+    id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    sender_id    INT UNSIGNED NOT NULL,
+    recipient_id INT UNSIGNED NOT NULL,
+    body         TEXT NOT NULL,
+    created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    read_at      DATETIME NULL,
+    INDEX idx_msg_pair (sender_id, recipient_id, id),
+    INDEX idx_msg_inbox (recipient_id, read_at),
+    CONSTRAINT fk_msg_sender FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_msg_recipient FOREIGN KEY (recipient_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Emoji reactions on chat messages (one per person per message).
+CREATE TABLE IF NOT EXISTS message_reactions (
+    message_id INT UNSIGNED NOT NULL,
+    user_id    INT UNSIGNED NOT NULL,
+    emoji      ENUM('like','love','haha','wow','sad','angry') NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (message_id, user_id),
+    CONSTRAINT fk_mreact_msg FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE,
+    CONSTRAINT fk_mreact_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Voice / video calls between friends (WebRTC, signalling through call_signals).
+CREATE TABLE IF NOT EXISTS calls (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    caller_id   INT UNSIGNED NOT NULL,
+    callee_id   INT UNSIGNED NOT NULL,
+    kind        ENUM('audio','video') NOT NULL DEFAULT 'audio',
+    status      ENUM('ringing','active','ended','declined','missed') NOT NULL DEFAULT 'ringing',
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    answered_at DATETIME NULL,
+    ended_at    DATETIME NULL,
+    INDEX idx_call_callee (callee_id, status),
+    INDEX idx_call_caller (caller_id, status),
+    CONSTRAINT fk_call_caller FOREIGN KEY (caller_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_call_callee FOREIGN KEY (callee_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS call_signals (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    call_id    INT UNSIGNED NOT NULL,
+    from_id    INT UNSIGNED NOT NULL,
+    type       ENUM('offer','answer','ice') NOT NULL,
+    payload    MEDIUMTEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_signal_call (call_id, id),
+    CONSTRAINT fk_signal_call FOREIGN KEY (call_id) REFERENCES calls(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Lost Pet Tracking Board. A pet report is a normal 'lost_found' post (so comments, reactions,
 -- reports, moderation and notifications all apply) plus one row here with the pet details.
 CREATE TABLE IF NOT EXISTS pet_reports (

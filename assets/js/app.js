@@ -1,4 +1,4 @@
-/* Elaka front-end helpers: geolocation, maps, dynamic forms. No dependencies besides Leaflet. */
+/* Elaka front-end helpers: geolocation, maps, dynamic forms. Maps use Google Maps when a key is configured, otherwise Leaflet + OpenStreetMap. */
 (function () {
     'use strict';
 
@@ -159,7 +159,134 @@
         setTimeout(() => map.invalidateSize(), 200);
     }
 
-    document.querySelectorAll('[data-map]').forEach(initMap);
+    /* Google Maps version of initMap (used when a Google Maps API key is configured). */
+
+    const toLL = (p) => (Array.isArray(p) ? { lat: +p[0], lng: +p[1] } : { lat: +p.lat, lng: +p.lng });
+
+    function initGoogleMap(el) {
+        const g = google.maps;
+        const cfg = JSON.parse(el.dataset.map);
+        const map = new g.Map(el, {
+            center: toLL(cfg.center), zoom: cfg.zoom || 14, gestureHandling: 'cooperative',
+            mapTypeControl: false, streetViewControl: false, fullscreenControl: true,
+            clickableIcons: false,
+        });
+        const info = new g.InfoWindow();
+
+        // Emoji markers drawn as HTML so the existing .emoji-marker styles keep working.
+        class HtmlMarker extends g.OverlayView {
+            constructor(pos, emoji, cls, title, z) {
+                super();
+                this.pos = new g.LatLng(pos);
+                this.div = document.createElement('div');
+                this.div.className = 'emoji-marker ' + (cls || '');
+                this.div.title = title || '';
+                Object.assign(this.div.style, { position: 'absolute', width: '32px', height: '32px', cursor: 'pointer', zIndex: z || 1 });
+                const span = document.createElement('span');
+                span.textContent = emoji;
+                this.div.appendChild(span);
+                this.setMap(map);
+            }
+            onAdd() {
+                g.OverlayView.preventMapHitsAndGesturesFrom(this.div);
+                this.getPanes().overlayMouseTarget.appendChild(this.div);
+            }
+            draw() {
+                const p = this.getProjection()?.fromLatLngToDivPixel(this.pos);
+                if (!p) return;
+                this.div.style.left = (p.x - 16) + 'px';
+                this.div.style.top = (p.y - 16) + 'px';
+            }
+            onRemove() { this.div.remove(); }
+            setPosition(pos) { this.pos = new g.LatLng(pos); this.draw(); }
+            onClick(fn) { this.div.addEventListener('click', fn); }
+        }
+
+        function popup(title, url, pos, offsetY) {
+            const div = document.createElement('div');
+            const node = document.createElement(url ? 'a' : 'span');
+            if (url) node.href = url;
+            node.textContent = title;
+            div.appendChild(node);
+            info.setOptions({ content: div, position: pos, pixelOffset: new g.Size(0, offsetY) });
+            info.open({ map });
+        }
+
+        const fit = (bounds, pad, maxZoom) => {
+            map.fitBounds(bounds, pad);
+            if (maxZoom) g.event.addListenerOnce(map, 'idle', () => { if (map.getZoom() > maxZoom) map.setZoom(maxZoom); });
+        };
+
+        let circle = null;
+        if (cfg.circle) {
+            const color = cfg.circle.color || '#1877f2';
+            circle = new g.Circle({
+                map, center: toLL(cfg.circle.center), radius: +cfg.circle.radius, clickable: false,
+                strokeColor: color, strokeWeight: 1.5, fillColor: color, fillOpacity: 0.08,
+            });
+            fit(circle.getBounds(), 10);
+            if (cfg.circle.bind) {
+                const sel = el.closest('form')?.querySelector(cfg.circle.bind) || document.querySelector(cfg.circle.bind);
+                sel?.addEventListener('change', () => {
+                    circle.setRadius(parseInt(sel.value, 10));
+                    fit(circle.getBounds(), 10);
+                });
+            }
+        }
+
+        if (cfg.me) new HtmlMarker(toLL(cfg.me), '🧍', 'me', 'You', 1000);
+
+        (cfg.markers || []).forEach((m) => {
+            const pos = toLL(m);
+            new HtmlMarker(pos, m.icon, m.cls, m.title, 10).onClick(() => popup(m.title, m.url, pos, -16));
+        });
+
+        // Extra shaded areas (e.g. estimated outage areas), each with an optional link popup.
+        const areaBounds = new g.LatLngBounds();
+        (cfg.areas || []).forEach((a) => {
+            const color = a.color || '#e41e3f';
+            const c = new g.Circle({
+                map, center: toLL(a.center), radius: +a.radius, clickable: !!a.title,
+                strokeColor: color, strokeWeight: 1.5, strokeOpacity: a.dashed ? 0.5 : 0.9,
+                fillColor: color, fillOpacity: a.fill || 0.18,
+            });
+            areaBounds.union(c.getBounds());
+            if (a.title) c.addListener('click', (ev) => popup(a.title, a.url, ev.latLng, 0));
+        });
+        if (cfg.fitAreas && (cfg.areas || []).length) fit(areaBounds, 16, 16);
+
+        if (cfg.picker) {
+            const latIn = document.querySelector(cfg.picker.lat);
+            const lngIn = document.querySelector(cfg.picker.lng);
+            let pin = cfg.picker.marker ? new HtmlMarker(toLL(cfg.picker.marker), '📍', 'pick', '', 500) : null;
+            const place = (pos) => {
+                if (pin) pin.setPosition(pos); else pin = new HtmlMarker(pos, '📍', 'pick', '', 500);
+                if (circle && cfg.circle.follow) circle.setCenter(pos);
+            };
+            map.addListener('click', (ev) => {
+                const pos = ev.latLng.toJSON();
+                latIn.value = pos.lat.toFixed(7);
+                lngIn.value = pos.lng.toFixed(7);
+                place(pos);
+            });
+            // Coordinates filled from elsewhere (e.g. a GPS button) move the pin too.
+            latIn.addEventListener('change', () => {
+                const lat = parseFloat(latIn.value), lng = parseFloat(lngIn.value);
+                if (isNaN(lat) || isNaN(lng)) return;
+                place({ lat, lng });
+                map.setCenter({ lat, lng });
+                map.setZoom(Math.max(map.getZoom(), 16));
+            });
+        }
+    }
+
+    function initAllMaps() {
+        document.querySelectorAll('[data-map]').forEach((el) => (window.google?.maps ? initGoogleMap(el) : initMap(el)));
+    }
+    // With a Google key, the Maps script loads after this file and calls elakaMapsReady when ready.
+    window.elakaMapsReady = initAllMaps;
+    window.gm_authFailure = () => console.error('Google Maps rejected the API key (check key restrictions and billing).');
+    if (!document.querySelector('script[data-gmaps]')) initAllMaps();
 
     /* ---------- post form: show fields for the chosen category ---------- */
 

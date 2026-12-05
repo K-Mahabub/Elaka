@@ -7,6 +7,7 @@ $me = current_user();
 $loc = user_location();
 $unread = $me ? unread_notification_count() : 0;
 $friendReqs = $me ? pending_request_count((int)$me['id']) : 0;
+$unreadMsgs = $me ? unread_message_count((int)$me['id']) : 0;
 $current = basename($_SERVER['SCRIPT_NAME'] ?? '');
 $nav = fn(string ...$files) => in_array($current, $files, true) ? ' active' : '';
 $bareLayout = !empty($bareLayout) || !$me;
@@ -29,13 +30,13 @@ $bareLayout = !empty($bareLayout) || !$me;
         })();
     </script>
     <title><?= e(($pageTitle ?? '') ? $pageTitle . ' · ' . config('app_name') : config('app_name')) ?></title>
-    <?php if (!empty($needsMap)): ?>
+    <?php if (!empty($needsMap) && (string)config('google_maps_key', '') === ''): ?>
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
               integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
     <?php endif; ?>
     <link rel="icon" type="image/png" href="logo.png">
     <link rel="apple-touch-icon" href="logo.png">
-    <link rel="stylesheet" href="assets/css/style.css?v=8">
+    <link rel="stylesheet" href="assets/css/style.css?v=11">
 </head>
 <body class="<?= $bareLayout ? 'bare' : 'app' ?>">
 <?php $themeToggle = '<span class="icon-moon">' . icon('moon') . '</span><span class="icon-sun">' . icon('sun') . '</span>'; ?>
@@ -77,6 +78,9 @@ $bareLayout = !empty($bareLayout) || !$me;
         </a>
         <button class="circle-btn theme-toggle" type="button" data-theme-toggle title="Switch light / dark mode" aria-label="Switch light / dark mode"><?= $themeToggle ?></button>
         <a class="circle-btn<?= $nav('post_create.php') ?>" href="post_create.php" title="Create post"><?= icon('plus') ?></a>
+        <a class="circle-btn<?= $nav('messages.php') ?>" href="messages.php" title="Chats">
+            <?= icon('chat') ?><span class="badge" data-chat-badge<?= $unreadMsgs ? '' : ' hidden' ?>><?= $unreadMsgs > 99 ? '99+' : $unreadMsgs ?></span>
+        </a>
         <a class="circle-btn<?= $nav('notifications.php') ?>" href="notifications.php" title="Notifications">
             <?= icon('bell') ?><?php if ($unread): ?><span class="badge"><?= $unread > 99 ? '99+' : $unread ?></span><?php endif; ?>
         </a>
@@ -89,6 +93,7 @@ $bareLayout = !empty($bareLayout) || !$me;
                 </a>
                 <hr>
                 <a class="menu-item" href="people.php"><span class="menu-ic"><?= icon('friends') ?></span> People &amp; friends</a>
+                <a class="menu-item" href="messages.php"><span class="menu-ic"><?= icon('chat') ?></span> Chats</a>
                 <a class="menu-item" href="marketplace.php"><span class="menu-ic"><?= icon('shop') ?></span> Marketplace</a>
                 <a class="menu-item" href="marketplace.php?mine=1"><span class="menu-ic"><?= icon('shop') ?></span> My listings</a>
                 <a class="menu-item" href="pets.php"><span class="menu-ic"><?= icon('paw') ?></span> Lost pet board</a>

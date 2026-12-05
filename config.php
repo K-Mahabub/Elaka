@@ -6,7 +6,7 @@
 return [
     'db' => [
         'host'    => '127.0.0.1',
-        'port'    => 3307, // XAMPP MariaDB (3306 is used by the MySQL80 service)
+        'port'    => (int)(getenv('ELAKA_DB_PORT') ?: 3307), // XAMPP MariaDB; set ELAKA_DB_PORT to override (3306 is used by the MySQL80 service)
         'name'    => 'elaka',
         'user'    => 'elaka',
         'pass'    => 'elaka_pass',
@@ -78,6 +78,20 @@ return [
         'history_days'   => 30,   // report posts are kept this long after restoration (the incident summary stays)
         'notify_nearby'  => 200,  // most people notified by last known location when a new incident starts
     ],
+    // Voice / video calls (WebRTC).
+    // With only the free public STUN server, calls connect on the same network but often NOT between
+    // different networks (mobile data, university Wi-Fi). A TURN relay fixes that. Either:
+    //  a) paste a credentials URL from a TURN provider that returns a JSON list of ICE servers, e.g. Metered
+    //     (free tier at metered.ca → TURN Server → "Credentials API"):
+    //     'https://YOURAPP.metered.live/api/v1/turn/credentials?apiKey=YOUR_KEY'
+    //  b) or list servers yourself, e.g.
+    //     [['urls' => 'stun:stun.l.google.com:19302'], ['urls' => 'turn:turn.example.com:3478', 'username' => 'u', 'credential' => 'p']]
+    'ice_servers_url' => getenv('ELAKA_ICE_URL') ?: '',
+    'ice_servers'     => [],
+
+    // Google Maps JavaScript API key. Empty = use free OpenStreetMap maps (Leaflet) instead.
+    'google_maps_key' => getenv('ELAKA_GOOGLE_MAPS_KEY') ?: '',
+
     // Absolute base URL for share links / QR codes, e.g. 'https://elaka.example'. Empty = detect.
     'base_url' => '',
 ];

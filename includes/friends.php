@@ -184,7 +184,8 @@ function friend_buttons(int $otherId, string $status, string $return, bool $smal
         case 'received':
             return $form('accept', 'Confirm', 'btn-primary') . ' ' . $form('decline', 'Delete', '');
         case 'friends':
-            return '<span class="friend-chip">' . icon('friends') . ' Friends</span> ' . $form('unfriend', 'Unfriend', '', 'Remove this person from your friends?');
+            return '<a class="btn' . $sz . ' btn-primary" href="messages.php?with=' . $otherId . '">' . icon('chat') . ' Message</a> '
+                . '<span class="friend-chip">' . icon('friends') . ' Friends</span> ' . $form('unfriend', 'Unfriend', '', 'Remove this person from your friends?');
     }
     return '';
 }
